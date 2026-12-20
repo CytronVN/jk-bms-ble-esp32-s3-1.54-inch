@@ -1,0 +1,655 @@
+# JK-BMS BLE monitor — Waveshare ESP32-S3-LCD-1.54 (ST7789 240x240, non-touch)
+#
+# Display-first UI; Home Assistant api enabled for later.
+# Protocol: github://syssi/esphome-jk-bms (jk_bms_ble)
+#
+# LCD:  CLK38 MOSI39 CS21 DC45 RST40 BL GPIO46
+# Keys: PLUS GPIO4 (next), MINUS GPIO0 (prev); BAT_EN GPIO2
+#
+# secrets: wifi_ssid, wifi_password, ota_password, ap_password, bms0_mac_address, api_encryption_key
+# Docs: https://docs.waveshare.com/ESP32-S3-Touch-LCD-1.54
+# BMS:  https://github.com/syssi/esphome-jk-bms
+
+substitutions:
+  device_name: jk-bms-lcd154
+  node_name: "JK BMS LCD154"
+  # JK02_32S = hw >= 11.x | JK02_24S = hw 6–10.x | JK04 = very old
+  protocol_version: JK02_32S
+  cell_count: "16"
+  ui_page_count: "4"
+  log_level: INFO
+
+globals:
+  - id: g_ui_page
+    type: int
+    restore_value: no
+    initial_value: "0"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${node_name}
+  comment: "JK-BMS BLE + S3-LCD-1.54 on-device UI"
+  project:
+    name: local.jk-bms-ble-lcd154
+    version: "0.1.5"
+  on_boot:
+    priority: 600
+    then:
+      - logger.log: "JK-BMS LCD-1.54 boot - BLE + display"
+      - output.turn_on: bat_power_hold
+      - switch.turn_on: display_backlight
+
+esp32:
+  board: esp32-s3-devkitc-1
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_BT_ALLOCATION_FROM_SPIRAM_FIRST: "y"
+      CONFIG_BT_BLE_DYNAMIC_ENV_MEMORY: "y"
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+external_components:
+  - source: github://syssi/esphome-jk-bms@main
+    refresh: 1d
+
+logger:
+  level: ${log_level}
+  logs:
+    component: ERROR
+    esp32_ble_tracker: WARN
+    esp32_ble_client: WARN
+    jk_bms_ble: INFO
+
+api:
+  reboot_timeout: 15min
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+    on_begin:
+      then:
+        - switch.turn_off: ble_client_switch0
+        - logger.log: "BLE suspended for OTA"
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${node_name} Fallback"
+    password: !secret ap_password
+
+captive_portal:
+
+esp32_ble_tracker:
+  scan_parameters:
+    active: false
+
+ble_client:
+  - mac_address: !secret bms0_mac_address
+    id: client0
+
+jk_bms_ble:
+  - ble_client_id: client0
+    protocol_version: ${protocol_version}
+    throttle: 2s
+    id: bms0
+
+# -----------------------------------------------------------------------------
+# Sensors (ids used by LCD lambda)
+# -----------------------------------------------------------------------------
+sensor:
+  - platform: wifi_signal
+    name: "WiFi RSSI"
+    id: wifi_rssi
+    entity_category: diagnostic
+    update_interval: 60s
+
+  - platform: uptime
+    name: "Uptime"
+    id: sens_uptime
+    entity_category: diagnostic
+    device_class: duration
+    update_interval: 60s
+
+  - platform: jk_bms_ble
+    jk_bms_ble_id: bms0
+    state_of_charge:
+      name: "SoC"
+      id: batt_soc
+    total_voltage:
+      name: "Total Voltage"
+      id: pack_voltage
+    current:
+      name: "Current"
+      id: pack_current
+    power:
+      name: "Power"
+      id: pack_power
+    delta_cell_voltage:
+      name: "Delta Cell Voltage"
+      id: cell_dv
+    average_cell_voltage:
+      name: "Average Cell Voltage"
+      id: cell_avg
+    min_cell_voltage:
+      name: "Min Cell Voltage"
+      id: cell_min_v
+    max_cell_voltage:
+      name: "Max Cell Voltage"
+      id: cell_max_v
+    min_voltage_cell:
+      name: "Min Voltage Cell"
+      id: cell_min_n
+    max_voltage_cell:
+      name: "Max Voltage Cell"
+      id: cell_max_n
+    temperature_sensor_1:
+      name: "Temp 1"
+      id: temp1
+    temperature_sensor_2:
+      name: "Temp 2"
+      id: temp2
+    mosfet_temperature:
+      name: "MOSFET Temperature"
+      id: temp_mos
+    balancing_current:
+      name: "Balancing Current"
+      id: bal_current
+    capacity_remaining:
+      name: "Capacity Remaining"
+      id: cap_remain
+    full_charge_capacity:
+      name: "Full Charge Capacity"
+      id: cap_full
+    charging_cycles:
+      name: "Charging Cycles"
+      id: cycles
+    total_charging_cycle_capacity:
+      name: "Total Cycle Capacity"
+    cell_voltage_1:
+      name: "Cell 1"
+      id: cell_v1
+    cell_voltage_2:
+      name: "Cell 2"
+      id: cell_v2
+    cell_voltage_3:
+      name: "Cell 3"
+      id: cell_v3
+    cell_voltage_4:
+      name: "Cell 4"
+      id: cell_v4
+    cell_voltage_5:
+      name: "Cell 5"
+      id: cell_v5
+    cell_voltage_6:
+      name: "Cell 6"
+      id: cell_v6
+    cell_voltage_7:
+      name: "Cell 7"
+      id: cell_v7
+    cell_voltage_8:
+      name: "Cell 8"
+      id: cell_v8
+    cell_voltage_9:
+      name: "Cell 9"
+      id: cell_v9
+    cell_voltage_10:
+      name: "Cell 10"
+      id: cell_v10
+    cell_voltage_11:
+      name: "Cell 11"
+      id: cell_v11
+    cell_voltage_12:
+      name: "Cell 12"
+      id: cell_v12
+    cell_voltage_13:
+      name: "Cell 13"
+      id: cell_v13
+    cell_voltage_14:
+      name: "Cell 14"
+      id: cell_v14
+    cell_voltage_15:
+      name: "Cell 15"
+      id: cell_v15
+    cell_voltage_16:
+      name: "Cell 16"
+      id: cell_v16
+
+binary_sensor:
+  - platform: status
+    name: "Status"
+
+  - platform: jk_bms_ble
+    jk_bms_ble_id: bms0
+    balancing:
+      name: "Balancing"
+      id: bal_on
+    charging:
+      name: "Charging Enabled"
+      id: chg_on
+    discharging:
+      name: "Discharging Enabled"
+      id: dsg_on
+    online_status:
+      name: "BMS Online"
+      id: bms_online
+
+  - platform: gpio
+    name: "KEY PLUS"
+    id: key_plus
+    pin:
+      number: GPIO4
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    on_press:
+      then:
+        - lambda: |-
+            id(g_ui_page) = (id(g_ui_page) + 1) % ${ui_page_count};
+        - component.update: lcd
+
+  - platform: gpio
+    name: "KEY MINUS"
+    id: key_minus
+    pin:
+      number: GPIO0
+      inverted: true
+      mode:
+        input: true
+        pullup: true
+    on_press:
+      then:
+        - lambda: |-
+            int p = id(g_ui_page) - 1;
+            if (p < 0) p = ${ui_page_count} - 1;
+            id(g_ui_page) = p;
+        - component.update: lcd
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      id: wifi_ip
+      entity_category: diagnostic
+
+  - platform: jk_bms_ble
+    jk_bms_ble_id: bms0
+    errors:
+      name: "Errors"
+      id: bms_errors
+    software_version:
+      name: "Software Version"
+      id: bms_sw
+      entity_category: diagnostic
+    hardware_version:
+      name: "Hardware Version"
+      entity_category: diagnostic
+    device_model:
+      name: "Device Model"
+      id: bms_model
+      entity_category: diagnostic
+
+button:
+  - platform: restart
+    name: "Restart"
+    entity_category: config
+
+  - platform: jk_bms_ble
+    jk_bms_ble_id: bms0
+    retrieve_settings:
+      name: "Retrieve Settings"
+    retrieve_device_info:
+      name: "Retrieve Device Info"
+
+number:
+  - platform: jk_bms_ble
+    jk_bms_ble_id: bms0
+    cell_soc0_voltage:
+      name: "SOC 0% Voltage"
+    cell_soc100_voltage:
+      name: "SOC 100% Voltage"
+    cell_voltage_undervoltage_protection:
+      name: "Cell UVP"
+    cell_voltage_undervoltage_recovery:
+      name: "Cell UVPR"
+    cell_voltage_overvoltage_protection:
+      name: "Cell OVP"
+    cell_voltage_overvoltage_recovery:
+      name: "Cell OVPR"
+    power_off_voltage:
+      name: "Power Off Voltage"
+    balancing_start_voltage:
+      name: "Start Balance Voltage"
+    balance_trigger_voltage:
+      name: "Balance Trigger Voltage"
+    cell_request_charge_voltage:
+      name: "Cell RCV"
+    cell_request_float_voltage:
+      name: "Cell RFV"
+    max_charge_current:
+      name: "Max Charge Current"
+    max_discharge_current:
+      name: "Max Discharge Current"
+    max_balance_current:
+      name: "Max Balance Current"
+    total_battery_capacity:
+      name: "Total Battery Capacity"
+
+output:
+  - platform: gpio
+    pin: GPIO2
+    id: bat_power_hold
+
+switch:
+  - platform: gpio
+    pin: GPIO46
+    id: display_backlight
+    name: "Display Backlight"
+    restore_mode: ALWAYS_ON
+
+  - platform: ble_client
+    ble_client_id: client0
+    name: "BLE Connection"
+    id: ble_client_switch0
+
+  - platform: jk_bms_ble
+    jk_bms_ble_id: bms0
+    charging:
+      name: "Charging Switch"
+    discharging:
+      name: "Discharging Switch"
+    balancer:
+      name: "Balancer Switch"
+
+# -----------------------------------------------------------------------------
+# Display
+# -----------------------------------------------------------------------------
+font:
+  - file: "gfonts://Roboto"
+    id: font_tiny
+    size: 12
+  - file: "gfonts://Roboto"
+    id: font_label
+    size: 14
+  - file: "gfonts://Roboto"
+    id: font_row
+    size: 16
+  - file: "gfonts://Roboto"
+    id: font_mid
+    size: 22
+  - file: "gfonts://Roboto"
+    id: font_value
+    size: 26
+  - file: "gfonts://Roboto"
+    id: font_big
+    size: 28
+
+color:
+  - id: c_black
+    hex: "000000"
+  - id: c_white
+    hex: "FFFFFF"
+  - id: c_dim
+    hex: "808080"
+  - id: c_green
+    hex: "00E676"
+  - id: c_amber
+    hex: "FFB300"
+  - id: c_cyan
+    hex: "40C4FF"
+  - id: c_blue
+    hex: "2979FF"
+  - id: c_red
+    hex: "FF5252"
+  - id: c_yellow
+    hex: "FFEE58"
+
+spi:
+  id: spi_lcd
+  clk_pin: GPIO38
+  mosi_pin: GPIO39
+  interface: hardware
+
+display:
+  - platform: mipi_spi
+    model: ST7789V
+    id: lcd
+    spi_id: spi_lcd
+    cs_pin: GPIO21
+    dc_pin: GPIO45
+    reset_pin: GPIO40
+    dimensions:
+      width: 240
+      height: 240
+      offset_width: 0
+      offset_height: 0
+    color_order: bgr
+    invert_colors: true
+    data_rate: 40MHz
+    update_interval: 2s
+    # Clockwise 90 deg (portrait board -> landscape UI)
+    rotation: 90
+    lambda: |-
+      const int cx = 120;
+      const int page = id(g_ui_page);
+      const int pages = ${ui_page_count};
+      const int ncell = ${cell_count};
+      // Two columns — units inside frame; numbers grow left
+      const int mid = 120;
+      const int x_u_w = 101;          // left column unit
+      const int x_num_w = x_u_w - 2;
+      const int x_u_v = 215;          // right units, ~3px inset from right border
+      const int x_u_a = 215;
+      const int x_num_v = x_u_v - 2;
+      const int x_num_a = x_u_a - 2;
+      const int x_list_val = 108;     // list values start close to labels
+      it.fill(id(c_black));
+
+      // Helper: cell voltage by 1-based index
+      auto cell_v = [&](int n) -> esphome::sensor::Sensor* {
+        switch (n) {
+          case 1: return id(cell_v1); case 2: return id(cell_v2);
+          case 3: return id(cell_v3); case 4: return id(cell_v4);
+          case 5: return id(cell_v5); case 6: return id(cell_v6);
+          case 7: return id(cell_v7); case 8: return id(cell_v8);
+          case 9: return id(cell_v9); case 10: return id(cell_v10);
+          case 11: return id(cell_v11); case 12: return id(cell_v12);
+          case 13: return id(cell_v13); case 14: return id(cell_v14);
+          case 15: return id(cell_v15); case 16: return id(cell_v16);
+          default: return nullptr;
+        }
+      };
+
+      if (page == 0) {
+        // ===== STATUS — 2-column box + compact list =====
+        it.rectangle(4, 4, 232, 108, id(c_dim));
+
+        // LEFT: % centered on top, battery icon below, then power
+        const int left_cx = mid / 2;  // ~60
+        float soc = id(batt_soc).has_state() ? id(batt_soc).state : -1.0f;
+        if (soc >= 0.0f) {
+          it.printf(left_cx, 10, id(font_mid), id(c_white), TextAlign::TOP_CENTER,
+                    "%.0f%%", soc);
+        } else {
+          it.print(left_cx, 10, id(font_mid), id(c_dim), TextAlign::TOP_CENTER, "--%");
+        }
+        // Battery icon (centered under %)
+        const int bat_w = 56;
+        const int bat_x = left_cx - bat_w / 2;
+        const int bat_y = 36;
+        int bar_w = 0;
+        if (soc >= 0.0f) {
+          bar_w = (int) (soc / 100.0f * (bat_w - 2));
+          if (bar_w < 0) bar_w = 0;
+          if (bar_w > bat_w - 2) bar_w = bat_w - 2;
+        }
+        it.rectangle(bat_x, bat_y, bat_w, 16, id(c_dim));
+        if (bar_w > 0)
+          it.filled_rectangle(bat_x + 1, bat_y + 1, bar_w, 14, id(c_green));
+        it.filled_rectangle(bat_x + bat_w, bat_y + 4, 4, 8, id(c_dim));
+
+        it.print(x_u_w, 72, id(font_value), id(c_white), TextAlign::TOP_LEFT, "W");
+        if (id(pack_power).has_state()) {
+          it.printf(x_num_w, 72, id(font_value), id(c_white), TextAlign::TOP_RIGHT,
+                    "%.2f", id(pack_power).state);
+        } else {
+          it.print(x_num_w, 72, id(font_value), id(c_dim), TextAlign::TOP_RIGHT, "--");
+        }
+
+        // RIGHT: larger V / A, inset so units stay inside border
+        it.print(x_u_v, 16, id(font_value), id(c_blue), TextAlign::TOP_LEFT, "V");
+        if (id(pack_voltage).has_state()) {
+          it.printf(x_num_v, 16, id(font_value), id(c_blue), TextAlign::TOP_RIGHT,
+                    "%.2f", id(pack_voltage).state);
+        } else {
+          it.print(x_num_v, 16, id(font_value), id(c_dim), TextAlign::TOP_RIGHT, "--");
+        }
+
+        it.print(x_u_a, 72, id(font_value), id(c_green), TextAlign::TOP_LEFT, "A");
+        if (id(pack_current).has_state()) {
+          float a = id(pack_current).state;
+          auto col = (a >= 0.0f) ? id(c_green) : id(c_cyan);
+          it.printf(x_num_a, 72, id(font_value), col, TextAlign::TOP_RIGHT,
+                    "%.2f", a);
+        } else {
+          it.print(x_num_a, 72, id(font_value), id(c_dim), TextAlign::TOP_RIGHT, "--");
+        }
+
+        // Compact list: label then value close together
+        it.print(12, 124, id(font_row), id(c_white), TextAlign::TOP_LEFT, "Delta Cell:");
+        if (id(cell_dv).has_state()) {
+          it.printf(x_list_val, 124, id(font_row), id(c_green), TextAlign::TOP_LEFT,
+                    "%.3fV", id(cell_dv).state);
+        } else {
+          it.print(x_list_val, 124, id(font_row), id(c_dim), TextAlign::TOP_LEFT, "--");
+        }
+
+        it.print(12, 152, id(font_row), id(c_white), TextAlign::TOP_LEFT, "Temp:");
+        if (id(temp1).has_state()) {
+          it.printf(x_list_val, 152, id(font_row), id(c_yellow), TextAlign::TOP_LEFT,
+                    "%.1f C", id(temp1).state);
+        } else {
+          it.print(x_list_val, 152, id(font_row), id(c_dim), TextAlign::TOP_LEFT, "--");
+        }
+
+        it.print(12, 180, id(font_row), id(c_white), TextAlign::TOP_LEFT, "Bal. Cur:");
+        if (id(bal_current).has_state()) {
+          it.printf(x_list_val, 180, id(font_row), id(c_cyan), TextAlign::TOP_LEFT,
+                    "%.3fA", id(bal_current).state);
+        } else {
+          it.print(x_list_val, 180, id(font_row), id(c_dim), TextAlign::TOP_LEFT, "--");
+        }
+
+        it.print(12, 208, id(font_row), id(c_white), TextAlign::TOP_LEFT, "BMS:");
+        if (id(bms_online).has_state() && id(bms_online).state) {
+          it.print(x_list_val, 208, id(font_row), id(c_green), TextAlign::TOP_LEFT, "Online");
+        } else {
+          it.print(x_list_val, 208, id(font_row), id(c_red), TextAlign::TOP_LEFT, "Offline");
+        }
+
+      } else if (page == 1) {
+        // ===== CELLS =====
+        it.print(8, 2, id(font_label), id(c_yellow), TextAlign::TOP_LEFT, "Cell Volts:");
+        if (id(cell_dv).has_state()) {
+          it.printf(232, 2, id(font_label), id(c_green), TextAlign::TOP_RIGHT,
+                    "dV=%.3fV", id(cell_dv).state);
+        }
+
+        int min_n = id(cell_min_n).has_state() ? (int) id(cell_min_n).state : -1;
+        int max_n = id(cell_max_n).has_state() ? (int) id(cell_max_n).state : -1;
+        // 2 columns x 8 rows
+        for (int i = 1; i <= ncell && i <= 16; i++) {
+          int col = (i - 1) / 8;   // 0 or 1
+          int row = (i - 1) % 8;
+          int x = 8 + col * 118;
+          int y = 22 + row * 22;
+          auto *s = cell_v(i);
+          auto colr = id(c_white);
+          if (i == max_n) colr = id(c_red);
+          else if (i == min_n) colr = id(c_blue);
+          if (s != nullptr && s->has_state()) {
+            it.printf(x, y, id(font_tiny), colr, TextAlign::TOP_LEFT,
+                      "C%d: %.3fV", i, s->state);
+          } else {
+            it.printf(x, y, id(font_tiny), id(c_dim), TextAlign::TOP_LEFT,
+                      "C%d: --", i);
+          }
+        }
+
+      } else if (page == 2) {
+        // ===== TEMPS / STATUS =====
+        it.print(cx, 6, id(font_label), id(c_cyan), TextAlign::TOP_CENTER, "BMS Status Info");
+
+        it.print(12, 36, id(font_row), id(c_yellow), TextAlign::TOP_LEFT, "Temp 1:");
+        if (id(temp1).has_state())
+          it.printf(228, 36, id(font_row), id(c_white), TextAlign::TOP_RIGHT,
+                    "%.1f C", id(temp1).state);
+        else
+          it.print(228, 36, id(font_row), id(c_dim), TextAlign::TOP_RIGHT, "--");
+
+        it.print(12, 60, id(font_row), id(c_yellow), TextAlign::TOP_LEFT, "Temp 2:");
+        if (id(temp2).has_state())
+          it.printf(228, 60, id(font_row), id(c_white), TextAlign::TOP_RIGHT,
+                    "%.1f C", id(temp2).state);
+
+        it.print(12, 84, id(font_row), id(c_yellow), TextAlign::TOP_LEFT, "MOS:");
+        if (id(temp_mos).has_state())
+          it.printf(228, 84, id(font_row), id(c_white), TextAlign::TOP_RIGHT,
+                    "%.0f C", id(temp_mos).state);
+
+        it.print(12, 108, id(font_row), id(c_yellow), TextAlign::TOP_LEFT, "Bal. Current:");
+        if (id(bal_current).has_state())
+          it.printf(228, 108, id(font_row), id(c_white), TextAlign::TOP_RIGHT,
+                    "%.3f A", id(bal_current).state);
+
+        it.print(12, 132, id(font_row), id(c_yellow), TextAlign::TOP_LEFT, "Balance:");
+        if (id(bal_on).has_state())
+          it.printf(228, 132, id(font_row),
+                    id(bal_on).state ? id(c_green) : id(c_dim),
+                    TextAlign::TOP_RIGHT,
+                    id(bal_on).state ? "ON" : "OFF");
+
+        it.print(12, 164, id(font_row), id(c_yellow), TextAlign::TOP_LEFT, "Alarms:");
+        if (id(bms_errors).has_state() && !id(bms_errors).state.empty()) {
+          it.printf(cx, 186, id(font_row), id(c_red), TextAlign::TOP_CENTER,
+                    "%s", id(bms_errors).state.c_str());
+        } else {
+          it.print(cx, 186, id(font_value), id(c_green), TextAlign::TOP_CENTER, "ALL OK !");
+        }
+
+      } else {
+        // ===== INFO =====
+        it.print(cx, 6, id(font_label), id(c_dim), TextAlign::TOP_CENTER, "Info");
+        if (id(bms_model).has_state())
+          it.printf(cx, 28, id(font_tiny), id(c_white), TextAlign::TOP_CENTER,
+                    "%s", id(bms_model).state.c_str());
+        if (id(bms_sw).has_state())
+          it.printf(cx, 46, id(font_tiny), id(c_dim), TextAlign::TOP_CENTER,
+                    "%s", id(bms_sw).state.c_str());
+
+        if (id(cycles).has_state())
+          it.printf(12, 72, id(font_row), id(c_white), TextAlign::TOP_LEFT,
+                    "Cycles: %.0f", id(cycles).state);
+        if (id(cap_remain).has_state())
+          it.printf(12, 96, id(font_row), id(c_white), TextAlign::TOP_LEFT,
+                    "Remain: %.0f Ah", id(cap_remain).state);
+        if (id(cap_full).has_state())
+          it.printf(12, 120, id(font_row), id(c_white), TextAlign::TOP_LEFT,
+                    "Full: %.0f Ah", id(cap_full).state);
+
+        if (id(wifi_rssi).has_state())
+          it.printf(12, 152, id(font_tiny), id(c_cyan), TextAlign::TOP_LEFT,
+                    "WiFi %.0f dBm", id(wifi_rssi).state);
+        if (id(wifi_ip).has_state())
+          it.printf(12, 170, id(font_tiny), id(c_dim), TextAlign::TOP_LEFT,
+                    "%s", id(wifi_ip).state.c_str());
+      }
+      // No page footer — PLUS/MINUS still cycle pages
